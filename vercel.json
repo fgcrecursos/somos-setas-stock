@@ -1,6 +1,12 @@
 {
   "redirects": [
     {
+      "source": "/",
+      "has": [{ "type": "host", "value": "somos-setas-stock.vercel.app" }],
+      "destination": "https://stock.somossetas.com.ar/",
+      "permanent": true
+    },
+    {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "somos-setas-stock.vercel.app" }],
       "destination": "https://stock.somossetas.com.ar/:path*",

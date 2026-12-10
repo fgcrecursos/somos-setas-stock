@@ -24,7 +24,6 @@ type CatFiltro = 'todas' | FilaInsumo['categoria'];
 
 const CATS: [CatFiltro, string][] = [
   ['todas', 'Todo'],
-  ['materia_prima', 'Materia prima'],
   ['insumo', 'Insumos de productos'],
   ['etiqueta', 'Etiquetas'],
   ['insumo_interno', 'Insumos internos'],
@@ -73,7 +72,12 @@ export function InsumosUsadosView() {
     });
   }, [state.movimientos, periodo]);
 
-  const res = useMemo(() => calcularInsumosUsados(state, movimientos, base), [state, movimientos, base]);
+  // De la materia prima sólo interesan las cápsulas: el resto (hongos, polvos)
+  // queda afuera por ahora, a pedido del equipo.
+  const res = useMemo(() => {
+    const r = calcularInsumosUsados(state, movimientos, base);
+    return { ...r, filas: r.filas.filter((f) => f.categoria !== 'materia_prima' || esCapsula(f)) };
+  }, [state, movimientos, base]);
   const dias = diasDelPeriodo(lim, movimientos);
 
   const filas = useMemo(
@@ -355,7 +359,7 @@ export function InsumosUsadosView() {
           ? 'Cada unidad que salió (pedidos de la tienda, ventas y consumo interno cargados acá) se multiplica por la receta actual de su producto. '
           : 'Se suma lo que la base descontó en cada producción registrada, con la receta de ese día. '}
         “Por mes” es el ritmo del período llevado a 30 días, y “Alcanza para” divide el stock de hoy
-        por ese ritmo. Las bolsas y cajas de envío que no están en ninguna receta no aparecen: para
+        por ese ritmo. De la materia prima sólo se cuentan las cápsulas. Las bolsas y cajas de envío que no están en ninguna receta no aparecen: para
         esas, guiate por la cantidad de pedidos.
       </p>
     </div>

@@ -688,6 +688,8 @@ table.tbl--anidada { font-size: 12.5px; background: #fff; border-radius: 10px; o
   .tbl--m-ventas :is(th, td):nth-child(7), .tbl--m-ventas :is(th, td):nth-child(8),
   .tbl--m-ventas :is(th, td):nth-child(10),
   .tbl--m-ultimos :is(th, td):nth-child(5), .tbl--m-ultimos :is(th, td):nth-child(6),
+  /* Insumos usados: por mes */
+  .tbl--m-insumos :is(th, td):nth-child(3),
   /* Pedidos: cliente, unidades */
   .tbl--m-pedidos > * > tr > :is(th, td):nth-child(3), .tbl--m-pedidos > * > tr > :is(th, td):nth-child(5) {
     display: none;

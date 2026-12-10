@@ -17,6 +17,7 @@ import {
   Menu,
   RefreshCw,
   RotateCcw,
+  PackageOpen,
   Scale,
   ScanLine,
   ShoppingBag,
@@ -56,6 +57,7 @@ import { revisarDatos } from './lib/revision';
 import { UsuariosView } from './views/UsuariosView';
 import { VenderView } from './views/VenderView';
 import { VentasView } from './views/VentasView';
+import { InsumosUsadosView } from './views/InsumosUsadosView';
 
 const logo = '/brand/logo-blanco.png';
 
@@ -77,6 +79,7 @@ type ViewId =
   | 'reposicion'
   | 'revision'
   | 'ventas'
+  | 'insumos_usados'
   | 'pedidos'
   | 'movimientos'
   | 'usuarios';
@@ -112,6 +115,10 @@ const TITLES: Record<ViewId, { t: string; s: string }> = {
     s: 'Recetas, etiquetas y materia prima que hacen que el stock no coincida con el estante',
   },
   ventas: { t: 'Ventas y producción', s: 'Qué se vendió, qué se produjo y qué se consumió' },
+  insumos_usados: {
+    t: 'Insumos usados',
+    s: 'Cuántas cápsulas, bolsas, cucharitas y etiquetas salieron en un período',
+  },
   pedidos: { t: 'Pedidos de la tienda', s: 'Confirmado reserva; En preparación descuenta el stock' },
   movimientos: {
     t: 'Movimientos',
@@ -295,6 +302,7 @@ export default function App() {
 
           <div className="nav__section">Actividad</div>
           {nav('ventas', <TrendingUp size={18} />, 'Ventas y producción')}
+          {nav('insumos_usados', <PackageOpen size={18} />, 'Insumos usados')}
           {/* Los pedidos traen datos de clientes: sólo para quien administra */}
           {esAdmin && nav('pedidos', <Store size={18} />, 'Pedidos de la tienda')}
           {nav('movimientos', <History size={18} />, 'Movimientos')}
@@ -433,6 +441,7 @@ export default function App() {
               {view === 'revision' && <RevisionView />}
               {view === 'conteo_mp' && <ConteoMPView />}
               {view === 'ventas' && <VentasView />}
+              {view === 'insumos_usados' && <InsumosUsadosView />}
               {view === 'pedidos' && esAdmin && <PedidosView />}
               {view === 'movimientos' && <MovimientosView />}
               {view === 'usuarios' && esAdmin && <UsuariosView />}

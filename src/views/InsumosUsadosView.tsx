@@ -25,7 +25,6 @@ type CatFiltro = 'todas' | FilaInsumo['categoria'];
 const CATS: [CatFiltro, string][] = [
   ['todas', 'Todo'],
   ['insumo', 'Insumos de productos'],
-  ['etiqueta', 'Etiquetas'],
   ['insumo_interno', 'Insumos internos'],
 ];
 
@@ -76,7 +75,12 @@ export function InsumosUsadosView() {
   // queda afuera por ahora, a pedido del equipo.
   const res = useMemo(() => {
     const r = calcularInsumosUsados(state, movimientos, base);
-    return { ...r, filas: r.filas.filter((f) => f.categoria !== 'materia_prima' || esCapsula(f)) };
+    return {
+      ...r,
+      filas: r.filas.filter(
+        (f) => f.categoria !== 'etiqueta' && (f.categoria !== 'materia_prima' || esCapsula(f))
+      ),
+    };
   }, [state, movimientos, base]);
   const dias = diasDelPeriodo(lim, movimientos);
 
@@ -339,7 +343,7 @@ export function InsumosUsadosView() {
           <div className="card__body">
             <p className="hlp" style={{ marginTop: 0 }}>
               Estos productos {base === 'salidas' ? 'salieron' : 'se produjeron'} en el período pero no
-              tienen receta cargada, así que sus cápsulas, bolsas o etiquetas no están en la cuenta de
+              tienen receta cargada, así que sus cápsulas, frascos o bolsas no están en la cuenta de
               arriba. Se arregla cargando la receta desde Productos.
             </p>
             <p style={{ margin: 0, fontSize: 13 }}>
@@ -359,7 +363,7 @@ export function InsumosUsadosView() {
           ? 'Cada unidad que salió (pedidos de la tienda, ventas y consumo interno cargados acá) se multiplica por la receta actual de su producto. '
           : 'Se suma lo que la base descontó en cada producción registrada, con la receta de ese día. '}
         “Por mes” es el ritmo del período llevado a 30 días, y “Alcanza para” divide el stock de hoy
-        por ese ritmo. De la materia prima sólo se cuentan las cápsulas. Las bolsas y cajas de envío que no están en ninguna receta no aparecen: para
+        por ese ritmo. De la materia prima sólo se cuentan las cápsulas, y las etiquetas no se muestran. Las bolsas y cajas de envío que no están en ninguna receta no aparecen: para
         esas, guiate por la cantidad de pedidos.
       </p>
     </div>

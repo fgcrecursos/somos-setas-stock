@@ -117,7 +117,7 @@ const TITLES: Record<ViewId, { t: string; s: string }> = {
   ventas: { t: 'Ventas y producción', s: 'Qué se vendió, qué se produjo y qué se consumió' },
   insumos_usados: {
     t: 'Insumos usados',
-    s: 'Cuántas cápsulas, bolsas, cucharitas y etiquetas salieron en un período',
+    s: 'Cuántas cápsulas, frascos, tetinas, bolsas y cucharitas salieron en un período',
   },
   pedidos: { t: 'Pedidos de la tienda', s: 'Confirmado reserva; En preparación descuenta el stock' },
   movimientos: {

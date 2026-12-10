@@ -334,30 +334,6 @@ export function InsumosUsadosView() {
         </div>
       </div>
 
-      {res.sinReceta.length > 0 && (
-        <div className="card">
-          <div className="card__head">
-            <h3>Sin receta: no suman insumos</h3>
-            <span className="pill" style={{ marginLeft: 'auto' }}>{res.sinReceta.length}</span>
-          </div>
-          <div className="card__body">
-            <p className="hlp" style={{ marginTop: 0 }}>
-              Estos productos {base === 'salidas' ? 'salieron' : 'se produjeron'} en el período pero no
-              tienen receta cargada, así que sus cápsulas, frascos o bolsas no están en la cuenta de
-              arriba. Se arregla cargando la receta desde Productos.
-            </p>
-            <p style={{ margin: 0, fontSize: 13 }}>
-              {res.sinReceta.map((s, i) => (
-                <span key={s.codigo}>
-                  {i > 0 && ' · '}
-                  {s.nombre} <span className="codigo">{s.codigo}</span> ({formatNum(s.unidades)} u)
-                </span>
-              ))}
-            </p>
-          </div>
-        </div>
-      )}
-
       <p className="hlp" style={{ margin: '0 4px' }}>
         {base === 'salidas'
           ? 'Cada unidad que salió (pedidos de la tienda, ventas y consumo interno cargados acá) se multiplica por la receta actual de su producto. '

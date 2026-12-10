@@ -766,6 +766,26 @@ export async function correrPruebas(q: Q) {
     return `${cod} creado como Gel; produjo 2,5 kg, vendió 0,25 y salieron 0,5: quedan 1,75 kg`;
   });
 
+  await prueba('32. Pedido con un combo: reserva y descuenta cada componente', async () => {
+    const cods = ['CAP-06', 'POL-26'];
+    const a = await stock(cods);
+    await q(`insert into st_sku_combo (producto_id, pres_id, categoria, codigo, cantidad) values
+      ('combo-prueba', 'combo', 'producto', 'CAP-06', 1), ('combo-prueba', 'combo', 'producto', 'POL-26', 2)`);
+    const pedido = { name: 'Prueba combo', items: [{ productId: 'combo-prueba', presId: 'combo', qty: 2 }] };
+    await q(`insert into ss_orders (id, ts, status, data) values ('ORD-C1', 0, 'confirmado', $1::jsonb)`, [JSON.stringify(pedido)]);
+    const ped = (await q(`select reservado, sin_mapear from st_pedidos where order_id='ORD-C1'`))[0];
+    const res = Object.fromEntries(ped.reservado.map((l: any) => [l.codigo, Number(l.cantidad)]));
+    igual(res, { 'CAP-06': 2, 'POL-26': 4 }, 'reserva del combo');
+    igual(ped.sin_mapear.length, 0, 'el combo no queda sin vincular');
+    await q(`update ss_orders set status = 'preparacion' where id = 'ORD-C1'`);
+    const c = await stock(cods);
+    igual([a['CAP-06'] - c['CAP-06'], a['POL-26'] - c['POL-26']], [2, 4], 'descuento al preparar');
+    await q(`update ss_orders set status = 'anulado' where id = 'ORD-C1'`);
+    igual(await stock(cods), a, 'anular devuelve los componentes');
+    await q(`delete from st_sku_combo where producto_id = 'combo-prueba'`);
+    return '2 combos = 2 de CAP-06 + 4 de POL-26; preparar descuenta, anular devuelve';
+  });
+
   const ok = resultados.filter((r) => r.ok).length;
   return { resumen: `${ok} de ${resultados.length} pruebas OK`, resultados };
 }

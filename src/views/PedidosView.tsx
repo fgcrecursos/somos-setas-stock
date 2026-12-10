@@ -31,7 +31,9 @@ import {
   sincronizarPedido,
   traerCatalogoTienda,
   traerPedidosTienda,
+  traerSkuCombos,
   traerSkuMap,
+  type SkuCombo,
   type SkuTienda,
 } from '../lib/cloud';
 import { formatFecha, formatNum } from '../lib/helpers';
@@ -71,6 +73,7 @@ export function PedidosView() {
   const [tab, setTab] = useState<'pedidos' | 'vinculos'>('pedidos');
   const [pedidos, setPedidos] = useState<PedidoTienda[]>([]);
   const [mapa, setMapa] = useState<SkuMap[]>([]);
+  const [combos, setCombos] = useState<SkuCombo[]>([]);
   const [catalogo, setCatalogo] = useState<SkuTienda[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -79,13 +82,15 @@ export function PedidosView() {
   const cargar = useCallback(async () => {
     setCargando(true);
     try {
-      const [p, m, c] = await Promise.all([
+      const [p, m, c, cb] = await Promise.all([
         traerPedidosTienda(),
         traerSkuMap(),
         traerCatalogoTienda().catch(() => [] as SkuTienda[]),
+        traerSkuCombos(),
       ]);
       setPedidos(p);
       setMapa(m);
+      setCombos(cb);
       setCatalogo(c);
       setError(null);
     } catch (err) {
@@ -394,6 +399,7 @@ export function PedidosView() {
       ) : (
         <Vinculos
           mapa={mapa}
+          combos={combos}
           catalogo={catalogo}
           productos={state.productos}
           puedeEditar={puedeEditar}
@@ -427,12 +433,14 @@ function EstadoStock({ pedido, deberia }: { pedido: PedidoTienda; deberia: boole
 /** Editor del vínculo SKU de la tienda ↔ ítem del inventario */
 function Vinculos({
   mapa,
+  combos,
   catalogo,
   productos,
   puedeEditar,
   onCambio,
 }: {
   mapa: SkuMap[];
+  combos: SkuCombo[];
   catalogo: SkuTienda[];
   productos: { codigo: string; nombre: string; presentacion: string }[];
   puedeEditar: boolean;
@@ -470,11 +478,17 @@ function Vinculos({
     return out;
   }, [mapa, catalogo]);
 
+  // Combos: descuentan varios ítems (st_sku_combo); se definen por SQL.
+  const partesDe = (sku: SkuTienda) =>
+    combos.filter((c) => c.producto_id === sku.producto_id && c.pres_id === sku.pres_id);
+  const nombreDe = (codigo: string) =>
+    productos.find((p) => p.codigo === codigo)?.nombre ?? codigo;
+
   const visibles = soloProblemas
-    ? filas.filter((f) => !f.map || f.map.revisar || !f.map.activo)
+    ? filas.filter((f) => !partesDe(f.sku).length && (!f.map || f.map.revisar || !f.map.activo))
     : filas;
 
-  const sinVincular = filas.filter((f) => !f.map).length;
+  const sinVincular = filas.filter((f) => !f.map && !partesDe(f.sku).length).length;
   const aRevisar = filas.filter((f) => f.map?.revisar).length;
 
   async function cambiar(
@@ -552,6 +566,30 @@ function Vinculos({
             {visibles.map(({ sku, map }) => {
               const clave = `${sku.producto_id}/${sku.pres_id}`;
               const ocupado = guardando === clave;
+              const partes = partesDe(sku);
+              if (partes.length) {
+                return (
+                  <tr key={clave}>
+                    <td className="nombre">
+                      {sku.producto}
+                      <div className="hlp">{sku.presentacion}</div>
+                    </td>
+                    <td colSpan={2}>
+                      {partes.map((c) => (
+                        <div key={c.codigo}>
+                          {c.cantidad !== 1 ? `${formatNum(c.cantidad)} × ` : ''}
+                          {c.codigo} — {nombreDe(c.codigo)}
+                        </div>
+                      ))}
+                    </td>
+                    <td>
+                      <span className="badge-estado st-ok">
+                        <Package size={12} style={{ verticalAlign: 'middle' }} /> Combo
+                      </span>
+                    </td>
+                  </tr>
+                );
+              }
               return (
                 <tr key={clave} style={!map ? { background: 'var(--critico-bg)' } : undefined}>
                   <td className="nombre">

@@ -366,6 +366,12 @@ export async function renombrarEnTienda(
     const { error } = await sb.from('st_pedidos').update({ reservado }).eq('order_id', p.order_id);
     if (error) throw new Error(error.message);
   }
+  // Componentes de combos (st_sku_combo). Sin la tabla todavía, no hay nada.
+  await sb
+    .from('st_sku_combo')
+    .update({ codigo: nuevo, updated_at: new Date().toISOString() })
+    .eq('categoria', categoria)
+    .eq('codigo', viejo);
   return { vinculos: vinc.data?.length ?? 0, pedidos: peds.data?.length ?? 0 };
 }
 
@@ -589,6 +595,28 @@ export async function traerSkuMap(): Promise<SkuMap[]> {
     activo: r.activo !== false,
     revisar: !!r.revisar,
     etiqueta: r.etiqueta ?? null,
+  }));
+}
+
+/** Un combo de la tienda: una presentación que descuenta varios ítems */
+export interface SkuCombo {
+  producto_id: string;
+  pres_id: string;
+  categoria: Categoria;
+  codigo: string;
+  cantidad: number;
+}
+
+/** Componentes de cada combo (st_sku_combo). Si la tabla no existe, ninguno. */
+export async function traerSkuCombos(): Promise<SkuCombo[]> {
+  const { data, error } = await sb.from('st_sku_combo').select('*');
+  if (error) return [];
+  return (data ?? []).map((r: any) => ({
+    producto_id: r.producto_id,
+    pres_id: r.pres_id,
+    categoria: r.categoria,
+    codigo: r.codigo,
+    cantidad: Number(r.cantidad) || 1,
   }));
 }
 

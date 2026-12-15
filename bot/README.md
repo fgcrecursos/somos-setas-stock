@@ -10,9 +10,10 @@ Un agente (Gemini) que todos los días les pregunta a los chicos de producción 
 | `../supabase/functions/bot-stock/index.ts` | La entrada de la función: controla la clave y atiende a Telegram, a pg_cron y la configuración |
 | `../supabase/bot_stock_telegram_2026-11-22.sql` | Las funciones `st_bot_*` que usa el bot (la lógica de stock) |
 | `../supabase/bot_stock_supabase_2026-11-27.sql` | Memoria de la charla, mensajes ya atendidos, clave en Vault y la pregunta diaria con pg_cron |
+| `../supabase/bot_diferencias_2026-12-15.sql` | `st_bot_diferencia`: por qué el estante no coincide con el sistema (último conteo, lo que pasó desde ahí, pedidos por despachar, receta en negativo) |
 | `alta_usuarios_bot.sql` | Para dar de alta a mano a una persona |
-| `pruebas/test_bot.mjs` | 87 pruebas del SQL sobre PGlite con los scripts de producción: `node bot/pruebas/test_bot.mjs` |
-| `pruebas/test_funcion.mjs` | 45 pruebas de la función con Supabase, Telegram y Gemini simulados: `node bot/pruebas/test_funcion.mjs` |
+| `pruebas/test_bot.mjs` | 97 pruebas del SQL sobre PGlite con los scripts de producción: `node bot/pruebas/test_bot.mjs` |
+| `pruebas/test_funcion.mjs` | 49 pruebas de la función con Supabase, Telegram y Gemini simulados: `node bot/pruebas/test_funcion.mjs` |
 | `n8n/`, `local/` | La versión vieja en n8n (ya no se usa) |
 
 ## Cómo funciona
@@ -20,10 +21,10 @@ Un agente (Gemini) que todos los días les pregunta a los chicos de producción 
 ```
 Telegram ──► ¿botón o mensaje?
                 │
-     mensaje ───┤──► ¿chat habilitado? ──► Agente (Gemini + memoria + 6 herramientas)
+     mensaje ───┤──► ¿chat habilitado? ──► Agente (Gemini + memoria + 7 herramientas)
                 │                              │
                 │                              ├─ buscar_items / ver_item / pedidos_web
-                │                              ├─ movimientos_recientes / resumen_del_dia
+                │                              ├─ movimientos_recientes / resumen_del_dia / explicar_diferencia
                 │                              └─ preparar_movimientos  ──► queda PENDIENTE
                 │                                                          (no toca stock)
                 │                          responde + muestra la propuesta con [Confirmar] [Cancelar]

@@ -283,6 +283,23 @@ export const HERRAMIENTAS = [
     },
   },
   {
+    name: 'explicar_diferencia',
+    description: 'Para cuando lo que hay en el estante no coincide con el sistema ("tengo 6 y me figuran 11, ¿por qué?"). ' +
+      'Devuelve el último conteo (cuándo, quién, qué decía el sistema y en cuánto quedó), todo lo que se movió desde ese conteo ' +
+      'agrupado (producciones, ventas_web, ventas_fuera_de_la_web, consumo_interno, ingresos, usado_en_recetas, cambios_de_ficha), ' +
+      'la última producción cargada, los pedidos En preparación (ya descontados, quizá todavía en el estante), ' +
+      'los componentes de la receta en negativo y, si le pasás el conteo de hoy, la diferencia.',
+    parameters: {
+      type: 'object',
+      properties: {
+        categoria: { type: 'string', enum: CATEGORIAS, description: 'Categoría exacta del ítem' },
+        codigo: { type: 'string', description: 'Código exacto del ítem tal como lo devolvió buscar_items' },
+        conteo: { type: 'number', description: 'Opcional: lo que contaron hoy en el estante' },
+      },
+      required: ['categoria', 'codigo'],
+    },
+  },
+  {
     name: 'resumen_del_dia',
     description: 'Qué se cargó hoy: producciones, salidas, pedidos web descontados, pedidos confirmados sin preparar, ' +
       'productos en negativo y bajo mínimo. Usala para no duplicar lo que ya está cargado.',
@@ -333,6 +350,12 @@ async function usarHerramienta(env: Entorno, chatId: number, nombre: string, a: 
     }
     case 'movimientos_recientes':
       return rpc(env, 'st_bot_movimientos', { p_horas: Number(a.horas) || 48, p_texto: a.texto || null, p_usuario: null });
+    case 'explicar_diferencia': {
+      const conteo = a.conteo === undefined || a.conteo === null || a.conteo === '' ? null : Number(a.conteo);
+      return rpc(env, 'st_bot_diferencia', {
+        p_categoria: a.categoria, p_codigo: a.codigo, p_conteo: Number.isFinite(conteo) ? conteo : null,
+      });
+    }
     case 'resumen_del_dia':
       return rpc(env, 'st_bot_resumen_dia', { p_fecha: null });
     case 'preparar_movimientos': {
@@ -462,6 +485,17 @@ Los movimientos de pedidos web no se deshacen con revertir: se corrigen cambiand
 
 CONTEOS DEL ESTANTE
 buscar_items devuelve en_estante (lo que dice el sistema), reservado (pedidos Confirmados: siguen físicamente en el estante y están incluidos en en_estante) y por_despachar (pedidos En preparación: ya descontados del sistema). Si te pasan un conteo de un producto con por_despachar mayor a 0, preguntá si esas unidades ya estaban apartadas o si las contaron en el estante; si las contaron, restáselas al conteo antes de proponer el ajuste.
+
+CUANDO EL ESTANTE NO COINCIDE CON EL SISTEMA
+Si preguntan por qué el sistema dice otra cosa ("tengo 39 y me figuran 3", "¿a qué se debe?"), buscá el ítem y usá explicar_diferencia pasándole el conteo de hoy. Con eso:
+1. Contá en dos o tres líneas cómo llegó el sistema a su número: el último conteo (fecha, quién, en cuánto quedó) y lo que pasó desde ahí (producciones, ventas web, salidas cargadas).
+2. Si el último conteo corrigió mucho (diferencia_que_corrigio grande), mencionalo: puede que ese conteo haya sido el error.
+3. Dá las causas probables, de la más a la menos probable:
+   - Sobran en el estante: una producción sin cargar (mirá ultima_produccion: si hace días que no hay ninguna, o si la persona menciona una producción, es eso), o pedidos por_despachar que todavía están en el estante (diferencia_sin_lo_por_despachar te dice cuánto queda sin explicar).
+   - Faltan en el estante: ventas fuera de la web, muestras, regalos o roturas sin cargar, o un conteo anterior que quedó alto.
+4. Si en receta_en_negativo hay algo, avisá que esa materia prima o insumo también está desactualizado y conviene contarlo.
+5. Proponé la corrección con preparar_movimientos, en una sola propuesta: primero la producción que falta (si la persona la confirma o la mencionó, con su cantidad), después el ajuste con el número real del estante. Usá produccion y no ajuste para lo fabricado, así se descuenta la receta. Si no sabés si hubo producción, preguntá antes de proponer.
+No adivines causas que los datos no muestran: si algo queda sin explicar, decí cuánto y qué conviene preguntarle al equipo.
 
 VALIDAR
 Compará siempre lo que te cuentan con el sistema. Si una venta deja un producto en negativo, si una producción deja una materia prima en negativo, o si un número parece raro (por ejemplo 200 cuando siempre producen 20), decilo y preguntá. Si te dan un número de stock distinto al del sistema, proponé un ajuste.

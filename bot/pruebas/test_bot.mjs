@@ -273,5 +273,50 @@ check('charla respeta el límite (lo último)', ch.length === 2 && ch[1].texto =
 await db.exec(`update st_bot_charla set created_at = now() - interval '13 hours' where chat_id = 111`);
 check('charla vieja no vuelve', (await comoN8n(`select st_bot_charla_leer(111, 40)`)).length === 0);
 
+console.log('Explicar diferencias (bot_diferencias_2026-12-15.sql)');
+{
+  const sqlDif = readFileSync(DIR + 'bot_diferencias_2026-12-15.sql', 'utf8');
+  await db.exec(sqlDif);
+  await db.exec(sqlDif); // se puede correr dos veces
+  await db.exec(`
+    select set_config('request.jwt.claims', '{"email":"matias@x.com"}', false);
+    insert into st_items (categoria, codigo, nombre, actual, minimo, data) values
+      ('materia_prima', 'MP-99', 'Cardo polvo', -40, 0, '{"unidad":"g"}'),
+      ('producto', 'CAP-77', 'Cardo cápsulas', 0, 0, '{"tipo":"Cápsulas","bom":[{"categoria":"materia_prima","codigo":"MP-99","cantidad":30}]}');
+    select st_aplicar('[{"categoria":"producto","codigo":"CAP-77","set":4}]'::jsonb,
+      jsonb_build_object('id','t-c0','tipo','ajuste','categoria','producto','codigo','CAP-77','cantidad',4,'fecha',now()-interval '5 days'));
+    select st_aplicar('[{"categoria":"producto","codigo":"CAP-77","set":10}]'::jsonb,
+      jsonb_build_object('id','t-c1','tipo','ajuste','categoria','producto','codigo','CAP-77','cantidad',10,'nota','Conteo','fecha',now()-interval '3 days'));
+    select st_aplicar('[{"categoria":"producto","codigo":"CAP-77","delta":5},{"categoria":"materia_prima","codigo":"MP-99","delta":-150}]'::jsonb,
+      jsonb_build_object('id','t-p1','tipo','produccion','categoria','producto','codigo','CAP-77','cantidad',5,'fecha',now()-interval '2 days',
+        'componentes','[{"categoria":"materia_prima","codigo":"MP-99","nombre":"Cardo polvo","cantidad":150}]'::jsonb));
+    select st_aplicar('[{"categoria":"producto","codigo":"CAP-77","delta":-2}]'::jsonb,
+      jsonb_build_object('id','t-v1','tipo','venta','categoria','producto','codigo','CAP-77','cantidad',2,'origen','tienda','fecha',now()-interval '1 day'));
+    select st_aplicar('[{"categoria":"producto","codigo":"CAP-77","delta":-1}]'::jsonb,
+      jsonb_build_object('id','t-v2','tipo','venta','categoria','producto','codigo','CAP-77','cantidad',1,'nota','feria'));
+  `);
+  let d = await comoN8n(`select st_bot_diferencia('producto', 'CAP-77', 20)`);
+  check('dif: stock del sistema', d.ok && Number(d.en_sistema) === 12, d);
+  check('dif: toma el último conteo, no el anterior', d.ultimo_conteo?.quedo_en == 10 && d.ultimo_conteo?.el_sistema_decia == 4 && d.ultimo_conteo?.diferencia_que_corrigio == 6 && d.ultimo_conteo?.usuario === 'matias@x.com', d.ultimo_conteo);
+  const rs = d.resumen_desde_conteo;
+  check('dif: agrupa lo que pasó desde el conteo', rs.producciones?.total == 5 && rs.ventas_web?.total == -2 && rs.ventas_fuera_de_la_web?.total == -1 && !rs.otros_conteos, rs);
+  check('dif: lista producciones y la última', d.producciones_desde_conteo.length === 1 && d.ultima_produccion?.cantidad == 5 && d.ultima_produccion?.dias === 2, d.ultima_produccion);
+  check('dif: diferencia con el conteo de hoy', d.diferencia == 8 && d.diferencia_sin_lo_por_despachar == 8 && d.conteo_de_hoy == 20, d);
+  check('dif: receta en negativo', d.receta_en_negativo.length === 1 && d.receta_en_negativo[0].codigo === 'MP-99' && d.receta_en_negativo[0].unidad === 'g', d.receta_en_negativo);
+  check('dif: movimientos en orden y sin el conteo', d.movimientos_desde_conteo.length === 3 && d.movimientos_desde_conteo[0].tipo === 'producciones' && d.movimientos_desde_conteo[2].tipo === 'ventas_fuera_de_la_web', d.movimientos_desde_conteo);
+  d = await comoN8n(`select st_bot_diferencia('materia_prima', 'MP-99', null)`);
+  check('dif: materia prima ve lo usado en recetas', d.ok && d.resumen_desde_conteo.usado_en_recetas?.total == -150 && d.ultimo_conteo === null && d.mirando_desde.startsWith('sin conteos') && d.diferencia === null, d);
+  d = await comoN8n(`select st_bot_diferencia('producto', 'NO-EXISTE', 3)`);
+  check('dif: ítem inexistente', d.ok === false && d.error.includes('No existe'), d);
+  // Pedido En preparación con CAP-77: ya descontado, quizá todavía en el estante.
+  await db.exec(`
+    insert into ss_orders (id, ts, status, data) values ('ORD-77', (extract(epoch from now()) * 1000)::bigint, 'preparacion', '{"name":"Gabriela Dreyer"}');
+    insert into st_pedidos (order_id, estado, aplicado, lineas) values ('ORD-77', 'preparacion', true, '[{"categoria":"producto","codigo":"CAP-77","cantidad":2}]')
+      on conflict (order_id) do update set estado = excluded.estado, aplicado = true, ignorar = false, lineas = excluded.lineas;
+  `);
+  d = await comoN8n(`select st_bot_diferencia('producto', 'CAP-77', 20)`);
+  check('dif: pedidos por despachar descuentan de la diferencia', d.por_despachar == 2 && d.diferencia_sin_lo_por_despachar == 6 && d.pedidos_por_despachar[0]?.cliente === 'Gabriela', d.pedidos_por_despachar);
+}
+
 console.log(`\n${ok} OK · ${mal} MAL`);
 process.exit(mal ? 1 : 0);

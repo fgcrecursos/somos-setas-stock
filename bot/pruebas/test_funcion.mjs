@@ -107,7 +107,7 @@ console.log('Agente');
   const c0 = g[0].cuerpo.contents;
   check('la charla arranca con la persona y termina con el mensaje', c0.length === 3 && c0[0].role === 'user' && c0[0].parts[0].text === 'antes' && c0[2].parts[0].text === 'hicimos 20 melena caps', c0);
   check('el prompt lleva nombre y fecha de Argentina', g[0].cuerpo.systemInstruction.parts[0].text.includes('con Matías, del equipo') && g[0].cuerpo.systemInstruction.parts[0].text.includes('viernes 27 de noviembre, 14:05'), g[0].cuerpo.systemInstruction.parts[0].text.slice(0, 250));
-  check('le pasa las 6 herramientas', g[0].cuerpo.tools[0].functionDeclarations.length === 6);
+  check('le pasa las 7 herramientas', g[0].cuerpo.tools[0].functionDeclarations.length === 7);
   const c1 = g[1].cuerpo.contents;
   check('devuelve la firma de pensamiento tal cual', c1[3].role === 'model' && c1[3].parts[0].thoughtSignature === 'firma-1', c1[3]);
   check('y la respuesta de la herramienta', c1[4].parts[0].functionResponse.name === 'buscar_items' && c1[4].parts[0].functionResponse.response.resultado[0].codigo === 'CAP-01', c1[4]);
@@ -143,6 +143,24 @@ console.log('Agente');
   check('pedidos con estados por defecto', JSON.stringify(pw.cuerpo) === JSON.stringify({ p_estados: ['confirmado', 'preparacion'], p_dias: 10 }), pw.cuerpo);
   check('movimientos con sus datos', mv.cuerpo.p_horas === 5 && mv.cuerpo.p_texto === 'POL' && mv.cuerpo.p_usuario === null, mv.cuerpo);
   check('sin propuesta: solo responde', enviados(llamadas).length === 1 && enviados(llamadas)[0].cuerpo.text === 'Nada raro');
+}
+{
+  const { env, llamadas } = falso({
+    rpcs: { ...habilitado, st_bot_diferencia: { ok: true, en_sistema: 3 } },
+    gemini: [
+      { candidates: [{ content: { role: 'model', parts: [
+        { functionCall: { name: 'explicar_diferencia', args: { categoria: 'producto', codigo: 'CAP-24', conteo: '39' } } },
+        { functionCall: { name: 'explicar_diferencia', args: { categoria: 'producto', codigo: 'POL-44' } } },
+      ] } }] },
+      texto('Falta cargar la producción'),
+    ],
+  });
+  await procesarUpdate(env, mensaje('tengo 39 cardo y me figuran 3'));
+  const ds = llamadas.rpc.filter((x) => x.f === 'st_bot_diferencia');
+  check('explicar_diferencia pasa el conteo como número', ds[0]?.cuerpo.p_codigo === 'CAP-24' && ds[0].cuerpo.p_conteo === 39 && ds[0].cuerpo.p_categoria === 'producto', ds[0]?.cuerpo);
+  check('explicar_diferencia sin conteo manda null', ds[1]?.cuerpo.p_conteo === null, ds[1]?.cuerpo);
+  check('el modelo recibe el resultado', JSON.stringify(llamadas.gemini[1].cuerpo.contents.at(-1)).includes('"en_sistema":3'));
+  check('el prompt explica cómo usarla', llamadas.gemini[0].cuerpo.systemInstruction.parts[0].text.includes('explicar_diferencia'));
 }
 {
   const { env, llamadas } = falso({ rpcs: habilitado, gemini: [{ status: 503, body: 'overloaded' }, texto('Hola desde el respaldo')] });

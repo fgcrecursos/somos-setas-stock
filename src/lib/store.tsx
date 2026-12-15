@@ -159,6 +159,12 @@ interface StoreCtx {
   cargaInicial: (origen: 'navegador' | 'excel') => Promise<Resultado>;
   vender: (codigoProducto: string, cantidad: number, nota?: string) => Promise<VentaResultado>;
   producir: (codigoProducto: string, cantidad: number, nota?: string) => Promise<VentaResultado>;
+  /**
+   * Pasa unidades de un producto sin etiquetar a su versión etiquetada: resta
+   * del sin etiquetar, suma al etiquetado y descuenta sólo las etiquetas de la
+   * receta del etiquetado (el envase y la materia prima ya se gastaron).
+   */
+  etiquetar: (desde: string, hacia: string, cantidad: number) => Promise<Resultado>;
   /** Salida de stock que NO es venta: lo usó el equipo (muestras, pruebas, consumo) */
   consumoInterno: (
     categoria: Categoria,
@@ -818,6 +824,59 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       vender: (codigo, cantidad, nota) => registrar(codigo, cantidad, 'venta', nota),
       producir: (codigo, cantidad, nota) => registrar(codigo, cantidad, 'produccion', nota),
+
+      async etiquetar(desde, hacia, cantidad) {
+        if (!esAdmin) return { ok: false, error: SIN_PERMISO };
+        if (!cantidadValida(cantidad))
+          return { ok: false, error: 'La cantidad tiene que ser un número mayor a cero.' };
+        const origen = state.productos.find((p) => p.codigo === desde);
+        const destino = state.productos.find((p) => p.codigo === hacia);
+        if (!origen) return { ok: false, error: 'No se encontró el producto sin etiquetar.' };
+        if (!destino) return { ok: false, error: 'No se encontró el producto etiquetado.' };
+        if (origen.codigo === destino.codigo)
+          return { ok: false, error: 'Elegí otro producto: es el mismo.' };
+        if (destino.sinEtiquetar)
+          return { ok: false, error: `${destino.nombre} también está marcado "sin etiquetar".` };
+
+        // El frasco ya está hecho: lo único que se gasta es la etiqueta del
+        // producto etiquetado. Queda como una producción del etiquetado cuyos
+        // componentes son las unidades sin etiquetar y las etiquetas, así cada
+        // informe (insumos usados, diferencias del estante) lo lee como siempre.
+        const etiquetas = recetaAgrupada(destino.bom).filter((b) => b.categoria === 'etiqueta');
+        const lineas: { categoria: Categoria; codigo: string; cantidad: number }[] = [
+          { categoria: 'producto', codigo: origen.codigo, cantidad },
+          ...etiquetas.map((b) => ({ categoria: b.categoria as Categoria, codigo: b.codigo, cantidad: b.cantidad * cantidad })),
+        ];
+        const componentes: ComponenteMovido[] = lineas.map((l) => {
+          const comp = buscarItem(state, l.categoria, l.codigo);
+          return {
+            categoria: l.categoria,
+            codigo: l.codigo,
+            nombre: comp?.nombre ?? '(no encontrado)',
+            cantidad: l.cantidad,
+            resultante: (comp?.actual ?? 0) - l.cantidad,
+            faltante: !comp || comp.actual - l.cantidad < 0,
+          };
+        });
+        const deltas: Delta[] = [
+          { categoria: 'producto', codigo: destino.codigo, delta: cantidad },
+          ...lineas.map((l) => ({ categoria: l.categoria, codigo: l.codigo, delta: -l.cantidad })),
+        ];
+        const nota =
+          `Etiquetado: ${formatNum(cantidad)} de ${origen.codigo} ${origen.nombre} (sin etiquetar)` +
+          (etiquetas.length ? '' : ' · la receta no tiene etiqueta: no se descontó ninguna');
+        const mov: Movimiento = {
+          ...anotar('produccion', 'producto', destino.codigo, destino.nombre, cantidad, nota),
+          componentes,
+        };
+        const res = await movimientoSimple(deltas, mov);
+        if (!res.ok) return res;
+        const avisos = componentes
+          .filter((c) => c.faltante)
+          .map((c) => `${c.nombre} (${c.codigo}) quedó en negativo`);
+        if (!etiquetas.length) avisos.unshift(`${destino.codigo} no tiene etiqueta en la receta`);
+        return { ok: true, aviso: avisos.length ? avisos.join('. ') : undefined };
+      },
 
       async ingreso(categoria, codigo, cantidad, nota) {
         const item = buscarItem(state, categoria, codigo);

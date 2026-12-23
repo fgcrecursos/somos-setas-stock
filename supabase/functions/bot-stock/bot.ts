@@ -231,12 +231,12 @@ export const HERRAMIENTAS = [
   {
     name: 'buscar_items',
     description: 'Busca productos, insumos, etiquetas o materias primas por nombre o código, aunque estén mal escritos. ' +
-      'Devuelve hasta 8 opciones con codigo, categoria, nombre, unidad, en_estante, reservado, disponible, ' +
+      'Devuelve hasta 8 opciones con codigo, categoria, nombre, tipo, presentacion, sin_etiquetar, unidad, en_estante, reservado, disponible, ' +
       'por_despachar y parecido (1 = coincide). Usala SIEMPRE antes de proponer un movimiento.',
     parameters: {
       type: 'object',
       properties: {
-        texto: { type: 'string', description: 'Lo que escribió la persona para nombrar el ítem, por ejemplo "melena capsulas" o "POL 39"' },
+        texto: { type: 'string', description: 'Lo que escribió la persona para nombrar el ítem, por ejemplo "melena capsulas", "reishi sin etiqueta" o "POL 39". Si dijeron "sin etiqueta", incluilo' },
         categoria: { type: 'string', enum: CATEGORIAS, description: 'Opcional. Omitila para buscar en todas' },
       },
       required: ['texto'],
@@ -316,15 +316,16 @@ export const HERRAMIENTAS = [
           description: 'Movimientos. Ejemplos: {tipo:"produccion",codigo:"CAP-01",cantidad:20,nota:"lote 12"} · ' +
             '{tipo:"venta",codigo:"...",cantidad:2,nota:"feria"} · {tipo:"consumo_interno",categoria:"producto",codigo:"...",cantidad:1,nota:"muestra"} · ' +
             '{tipo:"ingreso",categoria:"materia_prima",codigo:"MP-27",cantidad:5000} · {tipo:"ajuste",categoria:"producto",codigo:"...",cantidad:12} · ' +
-            '{tipo:"pasar_a_preparacion",pedido:"ORD-..."} · {tipo:"revertir",movimiento:"id del movimiento"}',
+            '{tipo:"etiquetar",codigo:"EXT-24",cantidad:6} · {tipo:"pasar_a_preparacion",pedido:"ORD-..."} · {tipo:"revertir",movimiento:"id del movimiento"}',
           items: {
             type: 'object',
             properties: {
-              tipo: { type: 'string', enum: ['produccion', 'venta', 'consumo_interno', 'ingreso', 'ajuste', 'pasar_a_preparacion', 'revertir'] },
+              tipo: { type: 'string', enum: ['produccion', 'venta', 'consumo_interno', 'ingreso', 'ajuste', 'etiquetar', 'pasar_a_preparacion', 'revertir'] },
               categoria: { type: 'string', enum: CATEGORIAS },
               codigo: { type: 'string' },
               cantidad: { type: 'number' },
               nota: { type: 'string' },
+              hacia: { type: 'string', description: 'Solo etiquetar, opcional: código del producto ETIQUETADO al que pasan. Si se omite, se busca solo' },
               pedido: { type: 'string', description: 'Solo pasar_a_preparacion: id del pedido web' },
               movimiento: { type: 'string', description: 'Solo revertir: id del movimiento' },
             },
@@ -471,9 +472,22 @@ TIPOS DE MOVIMIENTO
 - venta: salió vendido algo que NO pasó por la tienda web (feria, local, venta en mano, un cliente que pasó a buscar sin pedido web).
 - consumo_interno: muestras, regalos, uso del equipo, roturas, vencidos. Sirve para cualquier categoría.
 - ingreso: llegó una compra (insumos, etiquetas, materia prima, reventa). La cantidad va en la unidad del ítem que devuelve buscar_items (campo unidad: g, ml o u). Si dicen "2 bolsas de 5 kg" y la unidad es g, son 10000. Si no sabés cuánto trae el envase, preguntá. Un producto que fabricaron ellos no es ingreso, es produccion.
-- ajuste: conteo físico; la cantidad es lo que HAY en el estante, no la diferencia.
+- ajuste: conteo físico; la cantidad es lo que HAY en el estante, no la diferencia. Solo cuando dicen que contaron o que "hay" tanto.
+- etiquetar: le pegaron la etiqueta a unidades que ya estaban hechas sin etiquetar. En codigo va la versión sin etiquetar; resta de esa, suma a la etiquetada y descuenta las etiquetas.
 - pasar_a_preparacion: pasa un pedido web de Confirmado a En preparación (ahí la plataforma descuenta el stock sola). Solo con el OK de la persona.
 - revertir: deshace un movimiento cargado desde la plataforma (por el bot o a mano). Para corregir "eran 15, no 20": revertir el movimiento equivocado y cargar el correcto, las dos acciones en la misma propuesta.
+
+SUMAR NO ES CONTAR
+"Agregar", "sumar", "cargar", "hicimos", "salieron del laboratorio" 10 de un producto es produccion: se suman a lo que hay. Nunca lo cargues como ajuste ni preguntes si lo contaron. Si no está claro si es una cosa o la otra, preguntá: "¿Los sumo a los que ya hay, o contaste y en total hay 10?".
+
+PRODUCTOS SIN ETIQUETAR
+Varios productos existen dos veces con el mismo nombre: la versión etiquetada y la versión sin etiquetar (sin_etiquetar: true). Son ítems distintos, con su propio código y su propio stock, y los dos se producen, se venden y se cuentan igual que cualquier otro.
+- Si dicen "sin etiqueta", "sin etiquetar" o "s/e", usá el ítem con sin_etiquetar true. Hoy casi todos son extractos: si del producto que nombran hay una sola versión sin etiquetar, es esa, no preguntes si es cápsula, polvo o extracto.
+- En una lista, "sin etiqueta" vale para los renglones que lo dicen. Si algunos lo dicen y otros no ("10 reishi sin etiqueta, 20 ash sin etiqueta, 20 melenas"), preguntá una sola vez si los demás también son sin etiqueta.
+- Si no aclaran y existen las dos versiones, preguntá "¿con etiqueta o sin etiqueta?" antes de proponer. Nunca elijas la versión sin etiquetar por tu cuenta.
+- Si piden sin etiqueta y ese producto no tiene esa versión, decilo: hay que crearla en la plataforma (Productos, Duplicar, casilla "Sin etiquetar"). No lo cargues en la versión etiquetada.
+- Si dicen que etiquetaron frascos que estaban sin etiqueta, usá etiquetar. No es consumo ni ingreso de etiquetas, ni una producción nueva.
+- Cuando nombres uno de estos productos, aclará siempre "sin etiqueta" o "con etiqueta".
 
 PEDIDOS DE LA WEB (muy importante)
 La plataforma descuenta sola los pedidos web cuando pasan a "En preparación" (también Enviado y Entregado). "Confirmado" solo reserva: todavía no descontó.

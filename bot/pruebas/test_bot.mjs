@@ -318,5 +318,55 @@ console.log('Explicar diferencias (bot_diferencias_2026-12-15.sql)');
   check('dif: pedidos por despachar descuentan de la diferencia', d.por_despachar == 2 && d.diferencia_sin_lo_por_despachar == 6 && d.pedidos_por_despachar[0]?.cliente === 'Gabriela', d.pedidos_por_despachar);
 }
 
+console.log('Productos sin etiquetar (bot_sin_etiquetar_2026-12-23.sql)');
+{
+  const sqlSin = readFileSync(DIR + 'bot_sin_etiquetar_2026-12-23.sql', 'utf8');
+  await db.exec(sqlSin);
+  await db.exec(sqlSin); // se puede correr dos veces
+  await db.exec(`
+    insert into st_items (categoria, codigo, nombre, actual, minimo, data) values
+      ('insumo', 'INS-60', 'Frasco 60 cc', 100, 0, '{}'),
+      ('etiqueta', 'ETQ-EXT-05', 'Reishi extracto etiqueta', 50, 0, '{}'),
+      ('producto', 'EXT-10', 'Reishi', 1, 0, '{"tipo":"Extracto","presentacion":"Frasco 60cc","bom":[{"categoria":"etiqueta","codigo":"ETQ-EXT-05","cantidad":1},{"categoria":"insumo","codigo":"INS-60","cantidad":1}]}'),
+      ('producto', 'CAP-07', 'Reishi', 60, 0, '{"tipo":"Cápsulas","bom":[]}'),
+      ('producto', 'EXT-26', 'Reishi', 15, 0, '{"tipo":"Extracto","presentacion":"Frasco 60cc","sinEtiquetar":true,"bom":[{"categoria":"insumo","codigo":"INS-60","cantidad":1}]}'),
+      ('producto', 'EXT-19', 'Tremella S/E', 21, 0, '{"tipo":"Extracto","sinEtiquetar":true,"bom":[]}'),
+      ('producto', 'EXT-14', 'Tremella extracto ', 65, 0, '{"tipo":"Extracto","bom":[]}');
+  `);
+  const st = async (c) => Number(await v(`select actual from st_items where codigo = $1`, [c]));
+  let b = await comoN8n(`select st_bot_buscar('REISHI SIN ETIQUETA')`);
+  check('sin: "reishi sin etiqueta" trae primero EXT-26', b[0]?.codigo === 'EXT-26' && b[0].sin_etiquetar === true, b);
+  check('sin: y también muestra las otras, marcadas', b.some((x) => x.codigo === 'EXT-10' && x.sin_etiquetar === false), b.map((x) => x.codigo));
+  b = await comoN8n(`select st_bot_buscar('tremella s/e')`);
+  check('sin: s/e', b[0]?.codigo === 'EXT-19', b);
+  b = await comoN8n(`select st_bot_buscar('sin etiquetar')`);
+  check('sin: solo "sin etiquetar" lista esas versiones', b.length >= 2 && b[0].sin_etiquetar && b[1].sin_etiquetar, b);
+  b = await comoN8n(`select st_bot_buscar('reishi extracto')`);
+  check('sin: el tipo cuenta y va primero la etiquetada', b.length >= 2 && b.slice(0, 3).some((x) => x.codigo === 'EXT-10'), b.map((x) => x.codigo));
+  b = await comoN8n(`select st_bot_buscar('')`);
+  check('sin: vacío sigue vacío', b.length === 0);
+  let p = await comoN8n(`select st_bot_preparar(111, '[{"tipo":"produccion","codigo":"EXT-26","cantidad":10}]')`);
+  check('sin: la propuesta dice que suma y que es sin etiqueta', p.ok && p.resumen.includes('se suman 10 de Reishi · Extracto SIN ETIQUETA (EXT-26) · el sistema pasa de 15 a 25') && !p.resumen.includes('estante'), p);
+  let c = await comoN8n(`select st_bot_confirmar($1, 111)`, [p.token]);
+  check('sin: producir suma y no toca la etiquetada ni la etiqueta', c.ok && await st('EXT-26') === 25 && await st('EXT-10') === 1 && await st('ETQ-EXT-05') === 50 && await st('INS-60') === 90, c);
+  p = await comoN8n(`select st_bot_preparar(111, '[{"tipo":"etiquetar","codigo":"ext26","cantidad":6}]')`);
+  check('etiquetar: encuentra la versión etiquetada', p.ok && p.resumen.includes('EXT-10: 1 → 7') && p.resumen.includes('EXT-26: 25 → 19'), p);
+  c = await comoN8n(`select st_bot_confirmar($1, 111)`, [p.token]);
+  check('etiquetar: mueve y descuenta solo la etiqueta', c.ok && await st('EXT-26') === 19 && await st('EXT-10') === 7 && await st('ETQ-EXT-05') === 44 && await st('INS-60') === 90, c);
+  const me = await q1(`select * from st_movimientos where codigo = 'EXT-10' order by fecha desc limit 1`);
+  check('etiquetar: queda como producción del etiquetado', me.tipo === 'produccion' && Number(me.cantidad) === 6 && me.nota.includes('Etiquetado: 6 de EXT-26') && me.componentes.length === 2, me);
+  p = await comoN8n(`select st_bot_preparar(111, $1::jsonb)`, [JSON.stringify([{ tipo: 'revertir', movimiento: me.id }])]);
+  c = await comoN8n(`select st_bot_confirmar($1, 111)`, [p.token]);
+  check('etiquetar: se puede deshacer', c.ok && await st('EXT-26') === 25 && await st('EXT-10') === 1 && await st('ETQ-EXT-05') === 50, c);
+  p = await comoN8n(`select st_bot_preparar(111, '[{"tipo":"etiquetar","codigo":"EXT-19","cantidad":2}]')`);
+  check('etiquetar: empareja "Tremella S/E" con "Tremella extracto"', p.ok && p.resumen.includes('EXT-14'), p);
+  p = await comoN8n(`select st_bot_preparar(111, '[{"tipo":"etiquetar","codigo":"EXT-10","cantidad":2}]')`);
+  check('etiquetar: rechaza si el origen ya está etiquetado', p.ok === false, p);
+  p = await comoN8n(`select st_bot_preparar(111, '[{"tipo":"etiquetar","codigo":"EXT-26","cantidad":99}]')`);
+  check('etiquetar: avisa si no alcanza', p.ok && p.avisos.some((x) => x.includes('Sin etiquetar figuran 25')), p);
+  p = await comoN8n(`select st_bot_preparar(111, '[{"tipo":"ajuste","codigo":"EXT-26","cantidad":12}]')`);
+  check('conteo: se distingue de sumar', p.ok && p.resumen.includes('contaron 12 en total'), p);
+}
+
 console.log(`\n${ok} OK · ${mal} MAL`);
 process.exit(mal ? 1 : 0);

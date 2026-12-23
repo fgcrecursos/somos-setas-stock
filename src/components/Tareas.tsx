@@ -149,6 +149,11 @@ export function Contador({
 }
 
 // ---------------------------------------------------------------------
+/** Distingue la versión sin etiquetar: se llama igual que la etiquetada */
+export function MarcaSinEtiquetar({ item }: { item: BaseItem }) {
+  return (item as { sinEtiquetar?: boolean }).sinEtiquetar ? <span className="pill pill--sin-etq">Sin etiquetar</span> : null;
+}
+
 /** Buscador grande + lista de ítems con foto, para elegir uno */
 export function ElegirItem({
   categorias,
@@ -196,7 +201,7 @@ export function ElegirItem({
           <button key={it.codigo} type="button" className="fila-item" onClick={() => onElegir(cat, it)}>
             <FotoItem item={it as any} categoria={cat} tam={52} />
             <span className="fila-item__txt">
-              <strong>{it.nombre}</strong>
+              <strong>{it.nombre}<MarcaSinEtiquetar item={it} /></strong>
               <span>
                 {[(it as any).tipo, (it as any).presentacion, it.codigo].filter(Boolean).join(' · ')}
               </span>

@@ -5,7 +5,7 @@
 // =====================================================================
 import { ArrowLeft, Check } from 'lucide-react';
 import { useState } from 'react';
-import { Contador, ElegirItem, FotoItem, Titulo } from '../components/Tareas';
+import { Contador, ElegirItem, FotoItem, Titulo, MarcaSinEtiquetar } from '../components/Tareas';
 import { formatNum, seCuentaEnKilos } from '../lib/helpers';
 import { useStore } from '../lib/store';
 
@@ -101,7 +101,7 @@ export function SalidaView({ onSalir, onHistoria }: { onSalir: () => void; onHis
       <div className="panel-producto">
         <FotoItem item={producto} categoria="producto" tam={130} />
         <div className="panel-producto__txt">
-          <strong className="panel-producto__nombre">{producto.nombre}</strong>
+          <strong className="panel-producto__nombre">{producto.nombre}<MarcaSinEtiquetar item={producto} /></strong>
           <span className="subtitulo-marca">{[producto.tipo, producto.presentacion].filter(Boolean).join(' · ')}</span>
           <Contador valor={cant} onCambio={setCant} etiqueta={enKilos ? 'Kilos que salieron' : 'Cantidad que salió'} enKilos={enKilos} />
           <span className="num">Hoy hay {formatNum(producto.actual)}{kg} · después van a quedar <strong>{formatNum(producto.actual - cant)}{kg}</strong></span>

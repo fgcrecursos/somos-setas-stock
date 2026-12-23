@@ -368,5 +368,29 @@ console.log('Productos sin etiquetar (bot_sin_etiquetar_2026-12-23.sql)');
   check('conteo: se distingue de sumar', p.ok && p.resumen.includes('contaron 12 en total'), p);
 }
 
+console.log('Propuesta corta (bot_propuesta_corta_2026-12-23.sql)');
+{
+  const sqlCorta = readFileSync(DIR + 'bot_propuesta_corta_2026-12-23.sql', 'utf8');
+  await db.exec(sqlCorta);
+  await db.exec(sqlCorta); // se puede correr dos veces
+  const st = async (c) => Number(await v(`select actual from st_items where codigo = $1`, [c]));
+  await db.exec(`update st_items set actual = -5 where codigo = 'INS-60'`);
+  const prod = '[{"tipo":"produccion","codigo":"EXT-10","cantidad":3}]';
+  let p = await comoN8n(`select st_bot_preparar(111, $1::jsonb)`, [prod]);
+  check('corta: una sola línea, sin receta ni avisos', p.ok && p.resumen === '• Producción: se suman 3 de Reishi · Extracto (EXT-10) · el sistema pasa de 1 a 4' && p.avisos.length === 0, p);
+  const etq = await st('ETQ-EXT-05');
+  let c = await comoN8n(`select st_bot_confirmar($1, 111)`, [p.token]);
+  check('corta: al confirmar descuenta la receta igual', c.ok && await st('EXT-10') === 4 && await st('INS-60') === -8 && await st('ETQ-EXT-05') === etq - 3, c);
+  p = await comoN8n(`select st_bot_preparar(111, '[{"tipo":"etiquetar","codigo":"EXT-26","cantidad":2}]')`);
+  check('corta: etiquetar sin el detalle de etiquetas', p.ok && !p.resumen.includes('descuenta') && p.resumen.includes('EXT-10: 4 → 6'), p);
+  p = await comoN8n(`select st_bot_preparar(111, '[{"tipo":"venta","codigo":"EXT-10","cantidad":50}]')`);
+  check('corta: sigue avisando si el PRODUCTO queda en negativo', p.ok && p.avisos.length === 1, p);
+  p = await comoN8n(`select st_bot_preparar(111, '[{"tipo":"produccion","codigo":"EXT-10","cantidad":3},{"tipo":"ajuste","categoria":"insumo","codigo":"INS-60","cantidad":40}]')`);
+  check('corta: el conteo de un insumo parte de lo que deja la producción', p.ok && p.resumen.includes('el sistema dice -11'), p);
+  await db.exec(`create or replace function public.st_bot_detalle_receta() returns boolean language sql immutable as 'select true'`);
+  p = await comoN8n(`select st_bot_preparar(111, $1::jsonb)`, [prod]);
+  check('corta: con el interruptor vuelve el detalle', p.ok && p.resumen.includes('descuenta 3 de Frasco 60 cc') && p.avisos.length > 0, p);
+}
+
 console.log(`\n${ok} OK · ${mal} MAL`);
 process.exit(mal ? 1 : 0);

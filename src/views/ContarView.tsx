@@ -7,7 +7,7 @@
 // =====================================================================
 import { ArrowLeft, Check, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { FotoItem, Titulo } from '../components/Tareas';
+import { FotoItem, MarcaSinEtiquetar, Titulo } from '../components/Tareas';
 import { traerPorDespachar, type PorDespachar } from '../lib/cloud';
 import { cuanto } from '../lib/frases';
 import { CATEGORIA_LABEL_PLURAL, camposBuscables, coincideBusqueda, formatNum, listaDe } from '../lib/helpers';
@@ -186,7 +186,7 @@ export function ContarView({ onSalir }: { onSalir: () => void }) {
             <div key={it.codigo} className={'tarjeta-conteo num' + (n == null ? ' tarjeta-conteo--pendiente' : '')}>
               <FotoItem item={it as any} categoria={cat} tam={56} />
               <div className="tarjeta-conteo__nombre">
-                <strong>{it.nombre}</strong>
+                <strong>{it.nombre}<MarcaSinEtiquetar item={it} /></strong>
                 <span>{[(it as any).tipo, (it as any).presentacion].filter(Boolean).join(' · ') || it.codigo}</span>
               </div>
               <label className="tarjeta-conteo__campo">

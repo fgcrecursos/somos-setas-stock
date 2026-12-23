@@ -5,20 +5,25 @@ import {
   Pencil,
   Printer,
   SlidersHorizontal,
+  Tag,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   CATEGORIA_LABEL,
   VENCIMIENTO_CLASE,
   calcEstado,
   calcVencimiento,
   buscarItem,
+  compactar,
   diasAvisoGuardado,
   formatNum,
+  normalizarBusqueda,
+  seCuentaEnKilos,
 } from '../lib/helpers';
 import { useStore } from '../lib/store';
-import type { BaseItem, Categoria } from '../lib/types';
+import type { BaseItem, Categoria, Producto } from '../lib/types';
 import { Barcode } from './Barcode';
+import { ItemPicker } from './ItemPicker';
 import { Modal } from './Modal';
 import { Cantidad, DiffCell, StatusBadge, VencimientoCell } from './StatusBadge';
 import { useToast } from './Toast';
@@ -180,6 +185,10 @@ export function ItemModal({ categoria, item: abierto, onClose, onEdit }: Props) 
       </div>
 
       {/* Acciones rápidas — solo para quien puede editar */}
+      {puedeEditar && esProducto && d.sinEtiquetar && (
+        <PasarAEtiquetado producto={item as Producto} onListo={onClose} />
+      )}
+
       {puedeEditar && (
         <>
           <div className="section-title" style={{ marginTop: 18 }}>Ajustar stock</div>
@@ -256,6 +265,119 @@ export function ItemModal({ categoria, item: abierto, onClose, onEdit }: Props) 
         Nivel de stock: {e.faltan > 0 ? `faltan ${e.faltan} para el mínimo` : `hay ${e.sobran} por encima del mínimo`}.
       </p>
     </Modal>
+  );
+}
+
+/** El nombre sin lo que distingue a la versión sin etiqueta, para emparejarlas */
+function nombreBase(nombre: string): string {
+  return compactar(
+    normalizarBusqueda(nombre).replace(/\(?\s*(sin etiquet\w*|a granel|granel)\s*\)?/g, ' ')
+  );
+}
+
+/**
+ * Pasar unidades de un producto sin etiquetar a su versión etiquetada: se les
+ * pegó la etiqueta. Resta del sin etiquetar, suma al etiquetado y descuenta
+ * sólo las etiquetas (el frasco, la bolsa y la materia prima ya se gastaron
+ * cuando se produjo el sin etiquetar).
+ */
+function PasarAEtiquetado({ producto, onListo }: { producto: Producto; onListo: () => void }) {
+  const { state, etiquetar, guardando } = useStore();
+  const toast = useToast();
+
+  // Los etiquetados, con los que se llaman igual (y de la misma presentación) primero
+  const { opciones, sugerido } = useMemo(() => {
+    const base = nombreBase(producto.nombre);
+    const pres = compactar(producto.presentacion);
+    const puntaje = (p: Producto) =>
+      (nombreBase(p.nombre) === base ? 2 : 0) + (compactar(p.presentacion) === pres ? 1 : 0);
+    const lista = state.productos
+      .filter((p) => !p.sinEtiquetar && p.codigo !== producto.codigo)
+      .map((p) => ({ p, s: puntaje(p) }))
+      .sort((a, b) => b.s - a.s || a.p.codigo.localeCompare(b.p.codigo));
+    const exactos = lista.filter((x) => x.s === 3);
+    return {
+      opciones: lista.map(({ p }) => ({
+        codigo: p.codigo,
+        nombre: p.presentacion ? `${p.nombre} · ${p.presentacion}` : p.nombre,
+      })),
+      sugerido: exactos.length === 1 ? exactos[0].p.codigo : '',
+    };
+  }, [state.productos, producto.codigo, producto.nombre, producto.presentacion]);
+
+  const [destino, setDestino] = useState(sugerido);
+  const [cantTxt, setCantTxt] = useState('');
+  const enKilos = seCuentaEnKilos(producto);
+  const cant = Number(cantTxt.replace(',', '.'));
+  const cantOk =
+    cantTxt.trim() !== '' && Number.isFinite(cant) && cant > 0 && (enKilos || Number.isInteger(cant));
+  const dest = state.productos.find((p) => p.codigo === destino);
+  const etiquetas = (dest?.bom ?? []).filter((b) => b.categoria === 'etiqueta');
+
+  async function pasar() {
+    if (!dest) return;
+    const res = await etiquetar(producto.codigo, dest.codigo, cant);
+    if (!res.ok) {
+      toast(res.error ?? 'No se pudo guardar', true);
+      return;
+    }
+    toast(
+      `Listo: ${formatNum(cant)} pasaron a ${dest.nombre}${res.aviso ? `. Ojo: ${res.aviso}` : ''}`,
+      !!res.aviso
+    );
+    onListo();
+  }
+
+  return (
+    <>
+      <div className="section-title" style={{ marginTop: 18 }}>
+        <Tag size={14} style={{ verticalAlign: 'middle' }} /> Pasar a etiquetado
+      </div>
+      <p className="hlp" style={{ marginTop: 0 }}>
+        Para cuando a unidades de este producto se les pegó la etiqueta.
+      </p>
+      <div className="form-row">
+        <div className="field" style={{ margin: 0 }}>
+          <label>Pasan a</label>
+          <ItemPicker
+            opciones={opciones}
+            value={destino}
+            onChange={setDestino}
+            vacio="Elegir el producto etiquetado…"
+          />
+        </div>
+        <div className="field" style={{ margin: 0 }}>
+          <label>Cantidad</label>
+          <div className="row">
+            <input
+              className="input"
+              type="number"
+              min={0}
+              step={enKilos ? 'any' : 1}
+              placeholder="Cantidad"
+              value={cantTxt}
+              onChange={(ev) => setCantTxt(ev.target.value)}
+            />
+            <button className="btn btn--primary" disabled={guardando || !dest || !cantOk} onClick={pasar}>
+              Pasar
+            </button>
+          </div>
+        </div>
+      </div>
+      {dest && (
+        <p className="hlp" style={{ marginTop: 6 }}>
+          Resta {cantOk ? formatNum(cant) : 'la cantidad'} de {producto.codigo} y la suma a {dest.codigo}.{' '}
+          {etiquetas.length ? (
+            <>
+              Descuenta {etiquetas.map((b) => `${cantOk ? formatNum(b.cantidad * cant) : ''} ${b.codigo}`.trim()).join(', ')}.
+              No toca envase ni materia prima.
+            </>
+          ) : (
+            <strong>{dest.codigo} no tiene etiqueta en la receta: no se va a descontar ninguna.</strong>
+          )}
+        </p>
+      )}
+    </>
   );
 }
 
